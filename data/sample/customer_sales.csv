@@ -1,0 +1,22 @@
+order_id,order_date,customer_id,customer_name,region,product,category,quantity,unit_price,discount,payment_method
+S1001,2026-01-03,C001,Ada Okafor,North,Laptop,Electronics,2,450000,0.05,Card
+S1002,2026-01-04,C002,John Musa,South,Office Chair,Furniture,3,85000,0.00,Bank Transfer
+S1003,2026-01-05,C003,Grace Bello,East,Wireless Mouse,Electronics,5,12000,0.10,Cash
+S1004,2026-01-06,C004,Peter James,West,Desk,Furniture,1,150000,0.05,Card
+S1005,2026-01-07,C005,Mary Daniel,North,Monitor,Electronics,2,175000,0.00,Bank Transfer
+S1005,2026-01-07,C005,Mary Daniel,North,Monitor,Electronics,2,175000,0.00,Bank Transfer
+S1006,2026-01-08,C006,,South,Keyboard,Electronics,4,18000,0.05,Cash
+S1007,2026-01-09,C007,Samuel John,,Printer,Electronics,1,210000,0.00,Card
+S1008,2026-01-10,C008,Rita Paul,East, USB-C Cable ,electronics,10,3500,0.00,Cash
+S1009,2026-01-11,C009,David Ojo,West,Office Desk,Furniture,2,95000,0.10,Bank Transfer
+S1010,2026-01-12,C010,Esther Ali,North,Paper Pack,Stationery,120,2500,0.00,Cash
+S1011,2026-01-13,C011,Michael Obi,South,Notebook,Stationery,8,1500,,Card
+S1012,2026-01-14,C012,Janet Eze,East,Headphones,Electronics,3,22000,0.05, cash 
+S1013,2026-01-15,C013,Daniel Umar,West,Bookshelf,Furniture,1,125000,0.00,Card
+S1014,2026-01-16,C014,Faith Peter,North,Pen Set,Stationery,6,3000,0.00,Cash
+S1015,2026-01-17,C015,Emeka Paul,South,Tablet,Electronics,2,280000,0.10,Bank Transfer
+S1016,2026-01-18,C016,Sarah James,East,Storage Box,Storage,4,8500,0.00,Card
+S1017,2026-01-19,C017,Joseph Mark,West,Desk Lamp,Electronics,3,15000,0.05,Cash
+S1018,2026-01-20,C018,Naomi David,North,Filing Cabinet,Furniture,1,110000,0.00,Bank Transfer
+S1019,2026-01-21,C019,Paul Simon,South,Marker Set,Stationery,5,4500,0.00,Card
+S1020,2026-01-22,C020,Rebecca John,East,External Drive,Electronics,2,65000,0.05,Cash
