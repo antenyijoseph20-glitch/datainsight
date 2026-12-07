@@ -350,3 +350,74 @@ def test_html_report_renders_markdown_tables():
     assert "<table>" in result
     assert "<th>Product</th>" in result
     assert "<td>Laptop</td>" in result
+
+
+def test_quality_report_includes_dataset_metadata(
+    sample_profile,
+    sample_validation,
+):
+    report = generate_data_quality_report(
+        sample_profile,
+        sample_validation,
+        dataset_name="customer_sales.csv",
+        dataset_type="Cleaned",
+    )
+
+    assert "customer_sales.csv" in report
+    assert "Cleaned" in report
+    assert "Generated:" in report
+
+
+def test_quality_report_rejects_empty_dataset_metadata(
+    sample_profile,
+    sample_validation,
+):
+    with pytest.raises(ValueError):
+        generate_data_quality_report(
+            sample_profile,
+            sample_validation,
+            dataset_name=" ",
+        )
+
+
+def test_quality_report_escapes_markdown_table_cells(
+    sample_profile,
+    sample_validation,
+):
+    from dataclasses import replace
+
+    sample_profile.columns[0] = replace(
+        sample_profile.columns[0],
+        column_name="sales|quantity\ncontinued",
+    )
+
+    report = generate_data_quality_report(
+        sample_profile,
+        sample_validation,
+    )
+
+    assert "sales\\|quantity continued" in report
+
+
+def test_business_report_includes_dataset_metadata(sample_insights):
+    report = generate_business_report(
+        sales_metrics={"net_revenue": 250000},
+        insights=sample_insights,
+        dataset_name="customer_sales.csv",
+        dataset_type="Original",
+    )
+
+    assert "customer_sales.csv" in report
+    assert "Original" in report
+    assert "Generated:" in report
+
+
+def test_business_report_rejects_empty_dataset_metadata(
+    sample_insights,
+):
+    with pytest.raises(ValueError):
+        generate_business_report(
+            sales_metrics={},
+            insights=sample_insights,
+            dataset_name=" ",
+        )

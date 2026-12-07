@@ -6,12 +6,17 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "datainsight"
 version = "0.1.0"
-description = "A modular data analysis and reporting system built with Python, Pandas, and Streamlit."
+description = "DataInsight is a Python-powered data analysis, cleaning, visualization, and reporting platform."
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "MIT" }
+
 authors = [
     { name = "Antenyi Joseph Ochohepo" }
+]
+
+maintainers = [
+    { name = "Antenyi Joseph Ochohepo", email = "antenyijoseph20@gmail.com" }
 ]
 dependencies = [
     "pandas",
@@ -19,7 +24,8 @@ dependencies = [
     "matplotlib",
     "seaborn",
     "streamlit",
-    "openpyxl"
+    "openpyxl",
+    "markdown"
 ]
 
 [project.optional-dependencies]

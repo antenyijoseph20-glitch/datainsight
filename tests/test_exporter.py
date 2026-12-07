@@ -237,3 +237,63 @@ def test_export_functions_reject_invalid_destination(
             sample_dataframe,
             123,
         )
+
+
+def test_export_dataframe_excel(tmp_path):
+    from datainsight.reporting.exporter import (
+        export_dataframe_excel,
+    )
+
+    dataframe = pd.DataFrame({
+        "product": ["Laptop", "Chair"],
+        "quantity": [2, 3],
+    })
+
+    destination = tmp_path / "sales.xlsx"
+
+    result = export_dataframe_excel(
+        dataframe,
+        destination,
+    )
+
+    assert result == destination
+    assert destination.exists()
+
+    exported = pd.read_excel(destination)
+
+    pd.testing.assert_frame_equal(
+        exported,
+        dataframe,
+    )
+
+
+def test_export_dataframe_excel_rejects_invalid_dataframe(
+    tmp_path,
+):
+    from datainsight.reporting.exporter import (
+        export_dataframe_excel,
+    )
+
+    with pytest.raises(TypeError):
+        export_dataframe_excel(
+            ["Laptop", "Chair"],
+            tmp_path / "sales.xlsx",
+        )
+
+
+def test_export_dataframe_excel_rejects_wrong_extension(
+    tmp_path,
+):
+    from datainsight.reporting.exporter import (
+        export_dataframe_excel,
+    )
+
+    dataframe = pd.DataFrame({
+        "product": ["Laptop"],
+    })
+
+    with pytest.raises(ValueError):
+        export_dataframe_excel(
+            dataframe,
+            tmp_path / "sales.csv",
+        )

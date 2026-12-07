@@ -181,3 +181,28 @@ def export_chart_png(
     )
 
     return path
+
+
+def export_dataframe_excel(
+    dataframe: pd.DataFrame,
+    destination: str | Path,
+) -> Path:
+    """Export a DataFrame to an Excel workbook."""
+    if not isinstance(dataframe, pd.DataFrame):
+        raise TypeError("dataframe must be a pandas DataFrame.")
+
+    path = _prepare_destination(destination)
+
+    if path.suffix.lower() != ".xlsx":
+        raise ValueError(
+            "Excel export requires an .xlsx destination."
+        )
+
+    with pd.ExcelWriter(path, engine="openpyxl") as writer:
+        dataframe.to_excel(
+            writer,
+            sheet_name="Data",
+            index=False,
+        )
+
+    return path

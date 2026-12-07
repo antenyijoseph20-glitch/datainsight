@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
+import tempfile
 
 import pandas as pd
 import streamlit as st
@@ -11,6 +12,28 @@ from datainsight.data.loader import load_dataset
 from datainsight.data.validator import validate_dataset
 from datainsight.data.profiler import profile_dataset
 from datainsight.data.cleaner import CleaningConfig, clean_dataset
+from datainsight.analysis.statistics import (
+    calculate_numeric_statistics,
+    calculate_categorical_statistics,
+    calculate_sales_metrics,
+)
+
+from datainsight.analysis.insights import generate_business_insights
+from datainsight.reporting import (
+    export_dataframe_csv,
+    export_dataframe_excel,
+    export_statistics_json,
+    generate_business_report,
+    generate_data_quality_report,
+    generate_html_report,
+)
+from datainsight.visualization.charts import (
+    create_histogram,
+    create_bar_chart,
+    create_box_plot,
+    create_scatter_plot,
+    create_correlation_heatmap,
+)
 
 
 # ---------------------------------------------------------
@@ -766,6 +789,732 @@ else:
                 "The original dataset has not been modified. "
                 "The cleaned result is currently available in this session."
             )
+
+
+
+
+# ---------------------------------------------------------
+# STATISTICAL ANALYSIS WORKSPACE
+# ---------------------------------------------------------
+
+if st.session_state.active_dataset is not None:
+
+    st.divider()
+    st.header("📈 Statistical Analysis")
+
+    original_dataframe = st.session_state.active_dataset
+    cleaning_result = st.session_state.cleaning_result
+
+    dataset_options = ["Original Dataset"]
+
+    if cleaning_result is not None:
+        dataset_options.append("Cleaned Dataset")
+
+    selected_dataset = st.selectbox(
+        "Choose dataset for analysis",
+        dataset_options,
+    )
+
+    if selected_dataset == "Cleaned Dataset":
+        analysis_dataframe = cleaning_result.dataframe
+    else:
+        analysis_dataframe = original_dataframe
+
+    st.caption(
+        f"Currently analysing: {selected_dataset} "
+        f"({len(analysis_dataframe):,} records, "
+        f"{len(analysis_dataframe.columns):,} columns)"
+    )
+
+    # Numerical statistics
+    st.subheader("Numerical Statistics")
+
+    numeric_statistics = calculate_numeric_statistics(
+        analysis_dataframe
+    )
+
+    if numeric_statistics.empty:
+        st.info(
+            "No numerical columns are available for statistical analysis."
+        )
+    else:
+        st.dataframe(
+            numeric_statistics.round(2),
+            width="stretch",
+        )
+
+    # Categorical statistics
+    st.subheader("Categorical Distributions")
+
+    categorical_columns = analysis_dataframe.select_dtypes(
+        include=["object", "category", "string"]
+    ).columns.tolist()
+
+    if not categorical_columns:
+        st.info(
+            "No categorical columns are available for distribution analysis."
+        )
+    else:
+        selected_columns = st.multiselect(
+            "Select categorical columns to analyse",
+            options=categorical_columns,
+            default=[categorical_columns[0]],
+        )
+
+        if selected_columns:
+            categorical_statistics = calculate_categorical_statistics(
+                analysis_dataframe,
+                columns=selected_columns,
+            )
+
+            for column, distribution in categorical_statistics.items():
+
+                st.markdown(f"**{column}**")
+
+                st.dataframe(
+                    distribution,
+                    width="stretch",
+                    hide_index=True,
+                )
+
+        else:
+            st.info(
+                "Select at least one categorical column to view its distribution."
+            )
+
+
+
+# ---------------------------------------------------------
+# VISUALIZATION WORKSPACE
+# ---------------------------------------------------------
+
+if st.session_state.active_dataset is not None:
+
+    st.divider()
+    st.header("📊 Data Visualization")
+
+    original_dataframe = st.session_state.active_dataset
+    cleaning_result = st.session_state.cleaning_result
+
+    visualization_options = ["Original Dataset"]
+
+    if cleaning_result is not None:
+        visualization_options.append("Cleaned Dataset")
+
+    visualization_dataset = st.selectbox(
+        "Choose dataset for visualization",
+        visualization_options,
+        key="visualization_dataset",
+    )
+
+    if visualization_dataset == "Cleaned Dataset":
+        chart_dataframe = cleaning_result.dataframe
+    else:
+        chart_dataframe = original_dataframe
+
+    st.caption(
+        f"Visualizing: {visualization_dataset} "
+        f"({len(chart_dataframe):,} records, "
+        f"{len(chart_dataframe.columns):,} columns)"
+    )
+
+    numeric_columns = chart_dataframe.select_dtypes(
+        include="number"
+    ).columns.tolist()
+
+    categorical_columns = chart_dataframe.select_dtypes(
+        include=["object", "category", "string", "bool"]
+    ).columns.tolist()
+
+    chart_type = st.selectbox(
+        "Select visualization type",
+        [
+            "Histogram",
+            "Bar Chart",
+            "Box Plot",
+            "Scatter Plot",
+            "Correlation Heatmap",
+        ],
+        key="visualization_chart_type",
+    )
+
+    try:
+
+        if chart_type == "Histogram":
+
+            if not numeric_columns:
+                st.info("A histogram requires at least one numerical column.")
+
+            else:
+                selected_column = st.selectbox(
+                    "Numerical column",
+                    numeric_columns,
+                    key="histogram_column",
+                )
+
+                bins = st.slider(
+                    "Number of bins",
+                    min_value=5,
+                    max_value=50,
+                    value=20,
+                    key="histogram_bins",
+                )
+
+                figure = create_histogram(
+                    chart_dataframe,
+                    selected_column,
+                    bins=bins,
+                )
+
+                st.pyplot(figure)
+                import matplotlib.pyplot as plt
+                plt.close(figure)
+
+        elif chart_type == "Bar Chart":
+
+            if not numeric_columns:
+                st.info("A bar chart requires at least one numerical column.")
+
+            elif not categorical_columns:
+                st.info("A bar chart requires at least one categorical column.")
+
+            else:
+                category_column = st.selectbox(
+                    "Category column",
+                    categorical_columns,
+                    key="bar_category",
+                )
+
+                value_column = st.selectbox(
+                    "Numerical column",
+                    numeric_columns,
+                    key="bar_value",
+                )
+
+                aggregation = st.selectbox(
+                    "Aggregation",
+                    ["sum", "mean", "count"],
+                    key="bar_aggregation",
+                )
+
+                top_n_option = st.selectbox(
+                    "Number of categories",
+                    ["All categories", "Top 5", "Top 10", "Top 20"],
+                    key="bar_top_n",
+                )
+
+                top_n = (
+                    None
+                    if top_n_option == "All categories"
+                    else int(top_n_option.split()[1])
+                )
+
+                figure = create_bar_chart(
+                    chart_dataframe,
+                    category_column,
+                    value_column,
+                    aggregation=aggregation,
+                    top_n=top_n,
+                )
+
+                st.pyplot(figure)
+                import matplotlib.pyplot as plt
+                plt.close(figure)
+
+        elif chart_type == "Box Plot":
+
+            if not numeric_columns:
+                st.info("A box plot requires at least one numerical column.")
+
+            else:
+                selected_column = st.selectbox(
+                    "Numerical column",
+                    numeric_columns,
+                    key="box_column",
+                )
+
+                category_options = ["No category"] + categorical_columns
+
+                selected_category = st.selectbox(
+                    "Group by category (optional)",
+                    category_options,
+                    key="box_category",
+                )
+
+                category_column = (
+                    None
+                    if selected_category == "No category"
+                    else selected_category
+                )
+
+                figure = create_box_plot(
+                    chart_dataframe,
+                    selected_column,
+                    category_column=category_column,
+                )
+
+                st.pyplot(figure)
+                import matplotlib.pyplot as plt
+                plt.close(figure)
+
+        elif chart_type == "Scatter Plot":
+
+            if len(numeric_columns) < 2:
+                st.info(
+                    "A scatter plot requires at least two numerical columns."
+                )
+
+            else:
+                x_column = st.selectbox(
+                    "X-axis",
+                    numeric_columns,
+                    key="scatter_x",
+                )
+
+                y_options = [
+                    column for column in numeric_columns
+                    if column != x_column
+                ]
+
+                y_column = st.selectbox(
+                    "Y-axis",
+                    y_options,
+                    key="scatter_y",
+                )
+
+                figure = create_scatter_plot(
+                    chart_dataframe,
+                    x_column,
+                    y_column,
+                )
+
+                st.pyplot(figure)
+                import matplotlib.pyplot as plt
+                plt.close(figure)
+
+        elif chart_type == "Correlation Heatmap":
+
+            if len(numeric_columns) < 2:
+                st.info(
+                    "A correlation heatmap requires at least two numerical columns."
+                )
+
+            else:
+                correlation_method = st.selectbox(
+                    "Correlation method",
+                    ["pearson", "spearman", "kendall"],
+                    key="correlation_method",
+                )
+
+                figure = create_correlation_heatmap(
+                    chart_dataframe,
+                    method=correlation_method,
+                )
+
+                st.pyplot(figure)
+                import matplotlib.pyplot as plt
+                plt.close(figure)
+
+    except (ValueError, TypeError) as exc:
+        st.warning(f"Unable to generate this visualization: {exc}")
+
+
+# ---------------------------------------------------------
+# BUSINESS INSIGHTS WORKSPACE
+# ---------------------------------------------------------
+
+if st.session_state.active_dataset is not None:
+
+    st.divider()
+    st.header("💼 Business Insights")
+
+    original_dataframe = st.session_state.active_dataset
+    cleaning_result = st.session_state.cleaning_result
+
+    insights_options = ["Original Dataset"]
+
+    if cleaning_result is not None:
+        insights_options.append("Cleaned Dataset")
+
+    insights_dataset = st.selectbox(
+        "Choose dataset for business analysis",
+        insights_options,
+        key="business_insights_dataset",
+    )
+
+    if insights_dataset == "Cleaned Dataset":
+        business_dataframe = cleaning_result.dataframe
+    else:
+        business_dataframe = original_dataframe
+
+    st.caption(
+        f"Analysing: {insights_dataset} "
+        f"({len(business_dataframe):,} records, "
+        f"{len(business_dataframe.columns):,} columns)"
+    )
+
+    if business_dataframe.empty:
+
+        st.info(
+            "The selected dataset contains no records to analyse."
+        )
+
+    else:
+
+        required_sales_columns = {
+            "order_id",
+            "quantity",
+            "unit_price",
+        }
+
+        missing_sales_columns = sorted(
+            required_sales_columns - set(business_dataframe.columns)
+        )
+
+        if missing_sales_columns:
+
+            st.info(
+                "Business Insights currently requires a sales dataset "
+                "containing these columns: order_id, quantity and "
+                "unit_price. The selected dataset is not compatible "
+                "with sales analysis."
+            )
+
+        else:
+
+            try:
+
+                sales_metrics = calculate_sales_metrics(
+                    business_dataframe
+                )
+
+                business_insights = generate_business_insights(
+                    business_dataframe
+                )
+
+            except (ValueError, TypeError) as exc:
+
+                st.warning(
+                    f"Unable to analyse this sales dataset: {exc}"
+                )
+
+            else:
+
+                st.subheader("Sales Performance Overview")
+
+                metric_columns = st.columns(6)
+
+                metric_items = [
+                    ("Total Orders", f"{sales_metrics['total_orders']:,}"),
+                    ("Units Sold", f"{sales_metrics['total_units_sold']:,}"),
+                    ("Gross Sales", f"₦{sales_metrics['gross_sales']:,.2f}"),
+                    ("Discounts", f"₦{sales_metrics['discount_amount']:,.2f}"),
+                    ("Net Revenue", f"₦{sales_metrics['net_revenue']:,.2f}"),
+                    (
+                        "Average Order Value",
+                        f"₦{sales_metrics['average_order_value']:,.2f}",
+                    ),
+                ]
+
+                for column, (label, value) in zip(
+                    metric_columns,
+                    metric_items,
+                ):
+                    column.metric(label, value)
+
+                st.divider()
+                st.subheader("Business Findings")
+
+                if not business_insights:
+
+                    st.info(
+                        "No business insights were generated for this dataset."
+                    )
+
+                else:
+
+                    for insight in business_insights:
+
+                        with st.container(border=True):
+
+                            st.markdown(f"**{insight.title}**")
+
+                            st.caption(
+                                f"Importance: {insight.importance.capitalize()}"
+                            )
+
+                            st.write(insight.description)
+
+                            if insight.metric_name:
+                                st.caption(
+                                    f"{insight.metric_name}: "
+                                    f"{insight.metric_value}"
+                                )
+
+
+
+
+# ---------------------------------------------------------
+# REPORTS AND EXPORTS WORKSPACE
+# ---------------------------------------------------------
+
+if st.session_state.active_dataset is not None:
+
+    st.divider()
+    st.header("📄 Reports & Exports")
+
+    original_dataframe = st.session_state.active_dataset
+    cleaning_result = st.session_state.cleaning_result
+
+    report_options = ["Original Dataset"]
+
+    if cleaning_result is not None:
+        report_options.append("Cleaned Dataset")
+
+    selected_report_dataset = st.selectbox(
+        "Choose dataset for reports and exports",
+        report_options,
+        key="reports_exports_dataset",
+    )
+
+    if selected_report_dataset == "Cleaned Dataset":
+        report_dataframe = cleaning_result.dataframe
+        report_cleaning_result = cleaning_result
+        report_dataset_type = "Cleaned"
+    else:
+        report_dataframe = original_dataframe
+        report_cleaning_result = None
+        report_dataset_type = "Original"
+
+    report_dataset_name = st.session_state.active_dataset_name or (
+        "Unnamed dataset"
+    )
+
+    st.caption(
+        f"Selected: {selected_report_dataset} "
+        f"({len(report_dataframe):,} records, "
+        f"{len(report_dataframe.columns):,} columns)"
+    )
+
+    if report_dataframe.empty or len(report_dataframe.columns) == 0:
+
+        st.warning(
+            "Reports and exports require a dataset containing "
+            "at least one record and one column."
+        )
+
+    else:
+
+        st.subheader("Data Quality Report")
+
+        try:
+            quality_profile = profile_dataset(report_dataframe)
+            quality_validation = validate_dataset(report_dataframe)
+
+            quality_markdown = generate_data_quality_report(
+                quality_profile,
+                quality_validation,
+                cleaning_result=report_cleaning_result,
+                dataset_name=report_dataset_name,
+                dataset_type=report_dataset_type,
+            )
+
+            quality_html = generate_html_report(
+                quality_markdown,
+                title="Data Quality Report",
+            )
+
+            quality_column_1, quality_column_2 = st.columns(2)
+
+            quality_column_1.download_button(
+                "Download Quality Report (Markdown)",
+                data=quality_markdown,
+                file_name="data_quality_report.md",
+                mime="text/markdown",
+                key="download_quality_markdown",
+            )
+
+            quality_column_2.download_button(
+                "Download Quality Report (HTML)",
+                data=quality_html,
+                file_name="data_quality_report.html",
+                mime="text/html",
+                key="download_quality_html",
+            )
+
+            st.success("Data quality report generated successfully.")
+
+            with st.expander("Preview Data Quality Report"):
+                st.markdown(quality_markdown)
+
+        except (ValueError, TypeError, KeyError) as exc:
+            st.error(f"Unable to generate the data quality report: {exc}")
+
+        st.divider()
+        st.subheader("Business Analysis Report")
+
+        required_sales_columns = {
+            "order_id",
+            "quantity",
+            "unit_price",
+        }
+
+        if required_sales_columns.issubset(report_dataframe.columns):
+
+            try:
+                report_sales_metrics = calculate_sales_metrics(
+                    report_dataframe
+                )
+
+                report_business_insights = generate_business_insights(
+                    report_dataframe
+                )
+
+                business_markdown = generate_business_report(
+                    sales_metrics=report_sales_metrics,
+                    insights=report_business_insights,
+                    dataset_name=report_dataset_name,
+                    dataset_type=report_dataset_type,
+                )
+
+                business_html = generate_html_report(
+                    business_markdown,
+                    title="Business Analysis Report",
+                )
+
+                business_column_1, business_column_2 = st.columns(2)
+
+                business_column_1.download_button(
+                    "Download Business Report (Markdown)",
+                    data=business_markdown,
+                    file_name="business_analysis_report.md",
+                    mime="text/markdown",
+                    key="download_business_markdown",
+                )
+
+                business_column_2.download_button(
+                    "Download Business Report (HTML)",
+                    data=business_html,
+                    file_name="business_analysis_report.html",
+                    mime="text/html",
+                    key="download_business_html",
+                )
+
+                with st.expander("Preview Business Analysis Report"):
+                    st.markdown(business_markdown)
+
+            except (ValueError, TypeError, KeyError) as exc:
+                st.warning(
+                    f"Business report unavailable for this dataset: {exc}"
+                )
+
+        else:
+            st.info(
+                "Business reports are unavailable because this dataset "
+                "does not contain the required sales columns: "
+                "order_id, quantity and unit_price."
+            )
+
+        st.divider()
+        st.subheader("Dataset Export")
+
+        export_column_1, export_column_2 = st.columns(2)
+
+        try:
+            with tempfile.TemporaryDirectory() as temporary_directory:
+
+                csv_path = export_dataframe_csv(
+                    report_dataframe,
+                    Path(temporary_directory) / "dataset.csv",
+                )
+
+                excel_path = export_dataframe_excel(
+                    report_dataframe,
+                    Path(temporary_directory) / "dataset.xlsx",
+                )
+
+                csv_data = csv_path.read_bytes()
+                excel_data = excel_path.read_bytes()
+
+            export_column_1.download_button(
+                "Download Dataset (CSV)",
+                data=csv_data,
+                file_name="dataset.csv",
+                mime="text/csv",
+                key="download_dataset_csv",
+            )
+
+            export_column_2.download_button(
+                "Download Dataset (Excel)",
+                data=excel_data,
+                file_name="dataset.xlsx",
+                mime=(
+                    "application/vnd.openxmlformats-officedocument."
+                    "spreadsheetml.sheet"
+                ),
+                key="download_dataset_excel",
+            )
+
+        except (ValueError, TypeError, OSError) as exc:
+            st.error(f"Unable to export the dataset: {exc}")
+
+        st.divider()
+        st.subheader("Statistical Summary Export")
+
+        try:
+            numeric_statistics = calculate_numeric_statistics(
+                report_dataframe
+            )
+
+            categorical_statistics = calculate_categorical_statistics(
+                report_dataframe
+            )
+
+            statistics_payload = {
+                "dataset": {
+                    "name": report_dataset_name,
+                    "selection": report_dataset_type,
+                    "records": len(report_dataframe),
+                    "columns": len(report_dataframe.columns),
+                },
+                "numerical_statistics": (
+                    numeric_statistics.reset_index().to_dict(
+                        orient="records"
+                    )
+                ),
+                "categorical_statistics": {
+                    column: dataframe.to_dict(orient="records")
+                    for column, dataframe in categorical_statistics.items()
+                },
+            }
+
+            if required_sales_columns.issubset(report_dataframe.columns):
+                try:
+                    statistics_payload["sales_metrics"] = (
+                        calculate_sales_metrics(report_dataframe)
+                    )
+                except (ValueError, TypeError):
+                    pass
+
+            with tempfile.TemporaryDirectory() as temporary_directory:
+
+                statistics_path = export_statistics_json(
+                    statistics_payload,
+                    Path(temporary_directory) / "statistics.json",
+                )
+
+                statistics_data = statistics_path.read_bytes()
+
+            st.download_button(
+                "Download Statistical Summary (JSON)",
+                data=statistics_data,
+                file_name="data_statistics.json",
+                mime="application/json",
+                key="download_statistics_json",
+            )
+
+        except (ValueError, TypeError, KeyError, OSError) as exc:
+            st.error(f"Unable to export statistical summaries: {exc}")
 
 
 # ---------------------------------------------------------

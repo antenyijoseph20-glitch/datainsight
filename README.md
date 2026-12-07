@@ -437,9 +437,27 @@ It provides practical experience in:
 - Software architecture.
 - Technical documentation.
 
-## 14. License
+## 14. Ownership and Licensing
 
-This project is intended for educational and portfolio development purposes. A suitable open-source license can be selected before public release.
+DataInsight is an independently developed software product created and maintained by **Antenyi Joseph Ochohepo**.
+
+The original work is copyrighted by its respective creator. The DataInsight Community Edition is distributed under the MIT License.
+
+### Community Edition
+
+You may use, copy, modify, merge, publish, distribute, sublicense, and sell copies of the Community Edition, subject to the conditions of the MIT License.
+
+See the [LICENSE](LICENSE) file for the complete licence terms.
+
+### Commercial Development
+
+DataInsight may also offer separately licensed proprietary extensions, premium features, business integrations, deployment services, and technical support.
+
+The MIT licence continues to apply to all code released under it. Third-party libraries and components remain subject to their respective licences and attribution requirements.
+
+### Copyright and Contributions
+
+External contributions must comply with the project's contribution guidelines and applicable licensing terms. Separate contributor permissions may be required before contributions can be included in separately licensed commercial products.
 
 ---
 

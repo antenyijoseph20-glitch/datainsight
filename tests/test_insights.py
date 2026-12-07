@@ -177,3 +177,45 @@ def test_insights_do_not_modify_original_dataset():
 def test_invalid_input_raises_type_error():
     with pytest.raises(TypeError):
         generate_business_insights(["invalid", "data"])
+
+
+def test_missing_region_is_excluded_from_performance_rankings():
+    dataframe = sample_sales_data()
+    dataframe.loc[0, "region"] = None
+
+    result = generate_business_insights(dataframe)
+
+    top_region = next(
+        item for item in result
+        if item.title == "Top-performing region"
+    )
+
+    lowest_region = next(
+        item for item in result
+        if item.title == "Lowest-performing region"
+    )
+
+    assert "North" in top_region.description
+    assert "South" in lowest_region.description
+    assert "nan" not in top_region.description.lower()
+    assert "nan" not in lowest_region.description.lower()
+
+
+def test_blank_region_is_excluded_from_performance_rankings():
+    dataframe = sample_sales_data()
+    dataframe.loc[0, "region"] = "   "
+
+    result = generate_business_insights(dataframe)
+
+    top_region = next(
+        item for item in result
+        if item.title == "Top-performing region"
+    )
+
+    lowest_region = next(
+        item for item in result
+        if item.title == "Lowest-performing region"
+    )
+
+    assert "North" in top_region.description
+    assert "South" in lowest_region.description

@@ -42,6 +42,21 @@ def _create_performance_insight(
     if grouped.empty:
         return []
 
+    # Missing and blank labels must not be ranked as real groups.
+    valid_groups = (
+        grouped[column].notna()
+        & grouped[column]
+        .astype("string")
+        .str.strip()
+        .ne("")
+        .fillna(False)
+    )
+
+    grouped = grouped.loc[valid_groups].reset_index(drop=True)
+
+    if grouped.empty:
+        return []
+
     insights = []
 
     highest = grouped.iloc[0]
