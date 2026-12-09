@@ -3,7 +3,7 @@ from functools import lru_cache
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from supabase import Client, create_client
-from supabase.lib.client_options import ClientOptions
+from supabase.lib.client_options import SyncClientOptions
 
 from backend.app.core.config import get_settings
 from backend.app.schemas.auth import AuthenticatedUser
@@ -90,7 +90,7 @@ def create_user_storage_client(access_token: str) -> Client:
     if not access_token or not access_token.strip():
         raise unauthorized_error()
 
-    options = ClientOptions(
+    options = SyncClientOptions(
         headers={
             "Authorization": f"Bearer {access_token}",
         },
