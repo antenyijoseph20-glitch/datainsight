@@ -15,8 +15,10 @@ from backend.app.core.security import (
     get_user_storage_client,
 )
 from backend.app.database.session import get_db
+from backend.app.models import Dataset
 from backend.app.schemas.auth import AuthenticatedUser
 from backend.app.schemas.dataset import (
+    DatasetListItem,
     DatasetInspectionResponse,
     DatasetUploadResponse,
 )
@@ -27,6 +29,40 @@ from backend.app.services.dataset_upload import (
 
 
 router = APIRouter(prefix="/datasets", tags=["Datasets"])
+
+
+@router.get(
+    "",
+    response_model=list[DatasetListItem],
+    status_code=status.HTTP_200_OK,
+)
+def list_datasets(
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[DatasetListItem]:
+    """Return only datasets owned by the authenticated user."""
+
+    datasets = (
+        db.query(Dataset)
+        .filter(Dataset.owner_id == current_user.id)
+        .order_by(Dataset.created_at.desc())
+        .all()
+    )
+
+    return [
+        DatasetListItem(
+            id=dataset.id,
+            name=dataset.name,
+            filename=dataset.original_filename,
+            file_format=dataset.file_format,
+            file_size_bytes=dataset.file_size_bytes,
+            row_count=dataset.row_count,
+            column_count=dataset.column_count,
+            status=dataset.status,
+            created_at=dataset.created_at,
+        )
+        for dataset in datasets
+    ]
 
 
 @router.post(

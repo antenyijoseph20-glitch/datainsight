@@ -1,4 +1,6 @@
 from uuid import UUID
+from datetime import datetime
+
 
 from pydantic import BaseModel, Field
 
@@ -28,3 +30,14 @@ class DatasetUploadResponse(BaseModel):
     column_count: int
     status: str
     validation: DatasetValidationResult
+
+class DatasetListItem(BaseModel):
+    id: UUID
+    name: str
+    filename: str
+    file_format: str
+    file_size_bytes: int
+    row_count: int | None
+    column_count: int | None
+    status: str
+    created_at: datetime

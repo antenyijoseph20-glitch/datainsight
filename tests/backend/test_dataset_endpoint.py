@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 from uuid import UUID
 
@@ -15,7 +16,7 @@ from backend.app.core.security import (
 )
 from backend.app.database.session import get_db
 from backend.app.main import app
-from backend.app.models import Base, Dataset
+from backend.app.models import Base, Dataset, UserProfile
 from backend.app.schemas.auth import AuthenticatedUser
 
 
@@ -360,3 +361,114 @@ def test_upload_endpoint_rejects_oversized_file(
 
     assert response.status_code == 413
     assert storage.storage.bucket.uploaded == []
+
+
+def test_list_datasets_requires_authentication():
+    with TestClient(app) as client:
+        response = client.get("/api/v1/datasets")
+
+    assert response.status_code == 401
+
+
+def test_list_datasets_returns_only_owner_records_newest_first(
+    upload_client,
+):
+    client, session_factory, user, _ = upload_client
+
+    other_user_id = uuid4()
+    now = datetime.now(timezone.utc)
+
+    with session_factory() as db:
+        db.add_all([
+            UserProfile(id=user.id, email=user.email),
+            UserProfile(
+                id=other_user_id,
+                email="another-user@example.com",
+            ),
+        ])
+        db.flush()
+
+        older_id = uuid4()
+        newer_id = uuid4()
+        foreign_id = uuid4()
+
+        db.add_all([
+            Dataset(
+                id=older_id,
+                owner_id=user.id,
+                name="Older dataset",
+                original_filename="older.csv",
+                storage_path=f"{user.id}/{older_id}/older.csv",
+                file_format="csv",
+                file_size_bytes=100,
+                row_count=5,
+                column_count=2,
+                status="uploaded",
+                created_at=now - timedelta(days=2),
+            ),
+            Dataset(
+                id=newer_id,
+                owner_id=user.id,
+                name="Newer dataset",
+                original_filename="newer.csv",
+                storage_path=f"{user.id}/{newer_id}/newer.csv",
+                file_format="csv",
+                file_size_bytes=200,
+                row_count=10,
+                column_count=3,
+                status="uploaded",
+                created_at=now,
+            ),
+            Dataset(
+                id=foreign_id,
+                owner_id=other_user_id,
+                name="Private foreign dataset",
+                original_filename="private.csv",
+                storage_path=f"{other_user_id}/{foreign_id}/private.csv",
+                file_format="csv",
+                file_size_bytes=300,
+                row_count=15,
+                column_count=4,
+                status="uploaded",
+                created_at=now + timedelta(days=1),
+            ),
+        ])
+        db.commit()
+
+    response = client.get("/api/v1/datasets")
+
+    assert response.status_code == 200, response.text
+
+    results = response.json()
+
+    assert len(results) == 2
+    assert [item["id"] for item in results] == [
+        str(newer_id),
+        str(older_id),
+    ]
+    assert all(
+        item["name"] != "Private foreign dataset"
+        for item in results
+    )
+
+    assert results[0]["filename"] == "newer.csv"
+    assert results[0]["file_format"] == "csv"
+    assert results[0]["row_count"] == 10
+    assert results[0]["column_count"] == 3
+    assert results[0]["status"] == "uploaded"
+    assert "created_at" in results[0]
+    assert "storage_path" not in results[0]
+    assert "dataset_metadata" not in results[0]
+
+
+def test_list_datasets_returns_empty_list_for_new_user(upload_client):
+    client, session_factory, user, _ = upload_client
+
+    with session_factory() as db:
+        db.add(UserProfile(id=user.id, email=user.email))
+        db.commit()
+
+    response = client.get("/api/v1/datasets")
+
+    assert response.status_code == 200
+    assert response.json() == []
