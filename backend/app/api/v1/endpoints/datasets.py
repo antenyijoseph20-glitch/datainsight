@@ -39,6 +39,11 @@ from backend.app.services.dataset_workflows import (
     clean_stored_dataset,
     generate_stored_dataset_report,
 )
+from backend.app.services.activity import (
+    record_analysis,
+    record_cleaning,
+    record_report,
+)
 from backend.app.services.dataset_upload import (
     upload_dataset as persist_dataset,
 )
@@ -173,12 +178,13 @@ def get_dataset_analysis(
     )
 
     analysis = analyze_dataset(contents, dataset.original_filename)
-
-    return DatasetAnalysisResponse(
+    response = DatasetAnalysisResponse(
         dataset_id=dataset.id,
         filename=dataset.original_filename,
         **analysis,
     )
+    record_analysis(db, dataset, current_user, analysis)
+    return response
 
 
 @router.post(
@@ -207,26 +213,36 @@ def clean_dataset_endpoint(
         dataset.original_filename,
         cleaning_config,
     )
-
-    return DatasetCleaningResponse(
+    actions = [
+        {
+            "action": action.action,
+            "column_name": action.column_name,
+            "rows_affected": action.rows_affected,
+            "details": action.details,
+        }
+        for action in result.actions
+    ]
+    response = DatasetCleaningResponse(
         dataset_id=dataset.id,
         filename=dataset.original_filename,
         original_rows=original_rows,
         cleaned_rows=len(result.dataframe),
-        actions=[
-            {
-                "action": action.action,
-                "column_name": action.column_name,
-                "rows_affected": action.rows_affected,
-                "details": action.details,
-            }
-            for action in result.actions
-        ],
+        actions=actions,
         outlier_flags=result.outlier_flags,
         preview=normalize_json_values(
             result.dataframe.head(10).to_dict(orient="records")
         ),
     )
+    record_cleaning(
+        db,
+        dataset,
+        current_user,
+        cleaning_request.model_dump(mode="json"),
+        original_rows,
+        len(result.dataframe),
+        actions,
+    )
+    return response
 
 
 @router.post(
@@ -295,7 +311,6 @@ def download_dataset_report(
         contents,
         dataset.original_filename,
     )
-
     if report_format == "html":
         content = generate_html_report(
             markdown_content,
@@ -307,6 +322,8 @@ def download_dataset_report(
         content = markdown_content
         extension = "md"
         media_type = "text/markdown"
+
+    record_report(db, dataset, current_user, report_format)
 
     return Response(
         content=content.encode("utf-8"),

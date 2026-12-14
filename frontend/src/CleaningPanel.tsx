@@ -13,6 +13,7 @@ import {
 interface Props {
   dataset: Dataset
   onClose: () => void
+  onActivity: () => void
 }
 
 const TYPE_CONVERSIONS = [
@@ -50,7 +51,11 @@ function safeFileStem(filename: string) {
   )
 }
 
-export default function CleaningPanel({ dataset, onClose }: Props) {
+export default function CleaningPanel({
+  dataset,
+  onClose,
+  onActivity,
+}: Props) {
   const [profile, setProfile] = useState<DatasetAnalysisResponse | null>(null)
   const [profileLoading, setProfileLoading] = useState(true)
   const [running, setRunning] = useState(false)
@@ -161,6 +166,7 @@ export default function CleaningPanel({ dataset, onClose }: Props) {
 
     try {
       setResult(await cleanDataset(dataset.id, config))
+      onActivity()
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Unable to clean this dataset.',

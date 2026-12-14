@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from backend.app.api.v1.endpoints.activity import router as activity_router
 from backend.app.api.v1.endpoints.auth import router as auth_router
 from backend.app.api.v1.endpoints.datasets import router as datasets_router
 from backend.app.api.v1.endpoints.health import router as health_router
@@ -26,6 +27,11 @@ app.add_middleware(
 
 app.include_router(
     health_router,
+    prefix=settings.api_v1_prefix,
+)
+
+app.include_router(
+    activity_router,
     prefix=settings.api_v1_prefix,
 )
 

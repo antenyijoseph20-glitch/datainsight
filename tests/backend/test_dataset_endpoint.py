@@ -16,7 +16,7 @@ from backend.app.core.security import (
 )
 from backend.app.database.session import get_db
 from backend.app.main import app
-from backend.app.models import Base, Dataset, UserProfile
+from backend.app.models import AnalysisRun, Base, Dataset, UserProfile
 from backend.app.schemas.auth import AuthenticatedUser
 
 
@@ -819,3 +819,94 @@ def test_report_endpoint_downloads_requested_format(
     assert f"customers-report.{ 'md' if report_format == 'markdown' else 'html' }" in (
         response.headers["content-disposition"]
     )
+
+
+def test_activity_endpoint_tracks_analysis_cleaning_and_reports(
+    upload_client,
+    small_upload_limit,
+):
+    client, session_factory, _, _ = upload_client
+    upload = client.post(
+        "/api/v1/datasets/upload",
+        files={
+            "file": (
+                "customers.csv",
+                b"name,score\nAlpha,2\nBeta,4\n",
+                "text/csv",
+            )
+        },
+    )
+    assert upload.status_code == 201, upload.text
+    dataset_id = upload.json()["id"]
+
+    analysis = client.get(f"/api/v1/datasets/{dataset_id}/analysis")
+    cleaning = client.post(
+        f"/api/v1/datasets/{dataset_id}/clean",
+        json={"drop_duplicates": True},
+    )
+    report = client.get(f"/api/v1/datasets/{dataset_id}/report")
+
+    assert analysis.status_code == 200, analysis.text
+    assert cleaning.status_code == 200, cleaning.text
+    assert report.status_code == 200, report.text
+
+    other_user_id = uuid4()
+    other_dataset_id = uuid4()
+    with session_factory() as db:
+        db.add(
+            UserProfile(
+                id=other_user_id,
+                email="another-user@example.com",
+            )
+        )
+        db.flush()
+        db.add(
+            Dataset(
+                id=other_dataset_id,
+                owner_id=other_user_id,
+                name="Other user's data",
+                original_filename="other.csv",
+                storage_path=f"{other_user_id}/{other_dataset_id}/other.csv",
+                file_format="csv",
+                file_size_bytes=10,
+                row_count=1,
+                column_count=1,
+                status="uploaded",
+            )
+        )
+        db.flush()
+        db.add(
+            AnalysisRun(
+                dataset_id=other_dataset_id,
+                owner_id=other_user_id,
+                analysis_type="profile",
+                status="completed",
+                parameters={},
+                result_summary={},
+            )
+        )
+        db.commit()
+
+    response = client.get("/api/v1/activity")
+
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["analyses_completed"] == 1
+    assert result["cleaning_operations"] == 1
+    assert result["reports_generated"] == 1
+    assert {item["activity_type"] for item in result["recent_activity"]} == {
+        "analysis",
+        "cleaning",
+        "report",
+    }
+    assert all(
+        item["dataset_name"] == "customers"
+        for item in result["recent_activity"]
+    )
+
+
+def test_activity_endpoint_requires_authentication():
+    with TestClient(app) as client:
+        response = client.get("/api/v1/activity")
+
+    assert response.status_code == 401

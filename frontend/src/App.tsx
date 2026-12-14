@@ -2,10 +2,12 @@ import { useState } from 'react'
 import AuthScreen from './auth/AuthScreen'
 import { useAuth } from './auth/useAuth'
 import DatasetsPage from './DatasetsPage'
+import SettingsPage from './SettingsPage'
+import { useActivity } from './hooks/useActivity'
 import { useBackendIdentity } from './hooks/useBackendIdentity'
 import { useDatasets } from './hooks/useDatasets'
 
-type Page = 'overview' | 'datasets'
+type Page = 'overview' | 'datasets' | 'settings'
 
 const metrics = [
   {
@@ -17,22 +19,22 @@ const metrics = [
   },
   {
     label: 'Analyses completed',
-    value: '—',
-    note: 'Analysis history is not saved',
+    value: '0',
+    note: 'Saved analysis activity',
     icon: '⌁',
     color: 'bg-sky-50 text-sky-600',
   },
   {
     label: 'Cleaning operations',
-    value: '—',
-    note: 'Cleaning history is not saved',
+    value: '0',
+    note: 'Saved cleaning activity',
     icon: '✳',
     color: 'bg-emerald-50 text-emerald-600',
   },
   {
     label: 'Reports generated',
-    value: '—',
-    note: 'Reports are downloaded on demand',
+    value: '0',
+    note: 'Saved report downloads',
     icon: '▧',
     color: 'bg-amber-50 text-amber-600',
   },
@@ -42,34 +44,62 @@ function App() {
   const { user, loading, recoveryMode, signOut } = useAuth()
   const backendIdentity = useBackendIdentity(user?.id)
   const datasetResult = useDatasets(user?.id)
+  const activityResult = useActivity(user?.id)
 
   const [activePage, setActivePage] = useState<Page>('overview')
   const [uploadOpen, setUploadOpen] = useState(false)
 
-  const displayMetrics = metrics.map((metric) =>
-    metric.label === 'Total datasets'
-      ? {
-          ...metric,
-          value: datasetResult.loading
-            ? '...'
-            : datasetResult.datasets.length.toLocaleString(),
-          note: datasetResult.loading
-            ? 'Loading your datasets'
-            : 'Your uploaded datasets',
-        }
-      : metric,
-  )
+  const displayMetrics = metrics.map((metric) => {
+    if (metric.label === 'Total datasets') {
+      return {
+        ...metric,
+        value: datasetResult.loading
+          ? '...'
+          : datasetResult.datasets.length.toLocaleString(),
+        note: datasetResult.loading
+          ? 'Loading your datasets'
+          : 'Your uploaded datasets',
+      }
+    }
+
+    const activityValue =
+      metric.label === 'Analyses completed'
+        ? activityResult.activity?.analyses_completed
+        : metric.label === 'Cleaning operations'
+          ? activityResult.activity?.cleaning_operations
+          : activityResult.activity?.reports_generated
+
+    return {
+      ...metric,
+      value: activityResult.loading
+        ? '...'
+        : activityValue?.toLocaleString() ?? '—',
+      note: activityResult.error ?? metric.note,
+    }
+  })
 
   const displayName =
     typeof user?.user_metadata?.full_name === 'string'
       ? user.user_metadata.full_name
-      : user?.email ?? 'My workspace'
+      : typeof user?.user_metadata?.display_name === 'string'
+        ? user.user_metadata.display_name
+        : user?.email ?? 'My workspace'
 
-  const pageTitle = activePage === 'overview' ? 'Overview' : 'Datasets'
+  const pageTitle =
+    activePage === 'overview'
+      ? 'Overview'
+      : activePage === 'settings'
+        ? 'Settings'
+        : 'Datasets'
 
   function openDatasets(showUpload = false) {
     setActivePage('datasets')
     setUploadOpen(showUpload)
+  }
+
+  function openSettings() {
+    setActivePage('settings')
+    setUploadOpen(false)
   }
 
   async function handleSignOut() {
@@ -175,17 +205,19 @@ function App() {
             Preferences
           </p>
 
-          <div
-            aria-disabled="true"
-            title="Settings are not available yet"
-            className="flex cursor-not-allowed items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-500"
+          <button
+            type="button"
+            aria-current={activePage === 'settings' ? 'page' : undefined}
+            onClick={openSettings}
+            className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition ${
+              activePage === 'settings'
+                ? 'bg-brand-600 text-white'
+                : 'text-slate-300 hover:bg-white/10 hover:text-white'
+            }`}
           >
             <span aria-hidden="true">⚙</span>
             Settings
-            <span className="ml-auto text-[10px] uppercase tracking-wide">
-              Soon
-            </span>
-          </div>
+          </button>
         </nav>
 
         <div className="m-4 rounded-xl border border-white/10 bg-white/5 p-4">
@@ -250,7 +282,10 @@ function App() {
             onUploadOpen={() => setUploadOpen(true)}
             onUploadClose={() => setUploadOpen(false)}
             onUploaded={datasetResult.retry}
+            onActivity={activityResult.retry}
           />
+        ) : activePage === 'settings' ? (
+          <SettingsPage />
         ) : (
           <div className="mx-auto max-w-7xl space-y-8 px-5 py-8 sm:px-8">
             <section className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
@@ -321,18 +356,64 @@ function App() {
                   </span>
                 </div>
 
-                <div className="flex min-h-56 flex-col items-center justify-center py-8 text-center">
-                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 text-2xl text-brand-600">
-                    ⌁
-                  </div>
-                  <h3 className="mt-4 text-sm font-semibold text-ink-700">
-                    Your analysis activity will appear here
-                  </h3>
-                  <p className="mt-2 max-w-sm text-sm leading-6 text-ink-500">
-                    Upload a dataset and run your first analysis to start
-                    building your activity history.
+                {activityResult.loading ? (
+                  <p className="flex min-h-56 items-center justify-center text-sm text-ink-500">
+                    Loading recent activity…
                   </p>
-                </div>
+                ) : activityResult.error ? (
+                  <div className="flex min-h-56 flex-col items-center justify-center text-center">
+                    <p role="alert" className="text-sm text-red-600">
+                      {activityResult.error}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={activityResult.retry}
+                      className="mt-3 text-sm font-semibold text-brand-600"
+                    >
+                      Try again
+                    </button>
+                  </div>
+                ) : !activityResult.activity?.recent_activity.length ? (
+                  <div className="flex min-h-56 flex-col items-center justify-center py-8 text-center">
+                    <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 text-2xl text-brand-600">
+                      ⌁
+                    </div>
+                    <h3 className="mt-4 text-sm font-semibold text-ink-700">
+                      No activity yet
+                    </h3>
+                    <p className="mt-2 max-w-sm text-sm leading-6 text-ink-500">
+                      Analyze, clean, or generate a report for one of your
+                      datasets to see it here.
+                    </p>
+                  </div>
+                ) : (
+                  <ol className="mt-5 divide-y divide-line">
+                    {activityResult.activity.recent_activity.map((item) => (
+                      <li
+                        key={item.id}
+                        className="flex flex-wrap items-center justify-between gap-3 py-3"
+                      >
+                        <div>
+                          <p className="text-sm font-medium text-ink-800">
+                            {item.description}
+                          </p>
+                          <p className="mt-1 text-xs text-ink-500">
+                            {item.dataset_name}
+                          </p>
+                        </div>
+                        <time
+                          dateTime={item.created_at}
+                          className="text-xs text-ink-400"
+                        >
+                          {new Intl.DateTimeFormat(undefined, {
+                            dateStyle: 'medium',
+                            timeStyle: 'short',
+                          }).format(new Date(item.created_at))}
+                        </time>
+                      </li>
+                    ))}
+                  </ol>
+                )}
               </article>
 
               <article className="rounded-xl border border-line bg-white p-6 shadow-sm">

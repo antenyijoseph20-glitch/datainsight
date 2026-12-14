@@ -20,6 +20,7 @@ interface Props {
   onUploadOpen: () => void
   onUploadClose: () => void
   onUploaded: () => void
+  onActivity: () => void
 }
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024
@@ -49,6 +50,7 @@ export default function DatasetsPage({
   onUploadOpen,
   onUploadClose,
   onUploaded,
+  onActivity,
 }: Props) {
   const fileInput = useRef<HTMLInputElement>(null)
 
@@ -175,6 +177,7 @@ export default function DatasetsPage({
 
     try {
       setAnalysis(await analyzeDataset(dataset.id))
+      onActivity()
     } catch (err) {
       setAnalysisError(
         err instanceof Error ? err.message : 'Unable to analyze this dataset.',
@@ -213,6 +216,7 @@ export default function DatasetsPage({
         report,
         `${stem || 'dataset'}-report.${format === 'html' ? 'html' : 'md'}`,
       )
+      onActivity()
       setSuccess(
         `${dataset.filename} report downloaded as ${format.toUpperCase()}.`,
       )
@@ -698,6 +702,7 @@ export default function DatasetsPage({
           key={cleaningDataset.id}
           dataset={cleaningDataset}
           onClose={() => setCleaningDataset(null)}
+          onActivity={onActivity}
         />
       )}
 

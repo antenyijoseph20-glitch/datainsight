@@ -1,14 +1,12 @@
-# DataInsight – Data Analysis and Reporting System
+# DataInsight
 
-**A Python-powered data analysis application for loading, inspecting, cleaning, analyzing, and visualizing datasets using Pandas.**
+**A data analysis workspace for inspecting, cleaning, and reporting on CSV and Excel datasets.**
 
 ## 1. Project Overview
 
-DataInsight is a modular data analysis application developed with Python and Pandas. It enables users to upload datasets, evaluate their quality, perform data cleaning operations, calculate descriptive statistics, identify meaningful patterns, and generate analysis reports.
+DataInsight provides two interfaces over shared Python data-processing modules: a Streamlit analysis workbench and an authenticated React dashboard backed by FastAPI. Users can upload datasets, inspect their quality, apply explicit cleaning operations, review descriptive statistics, and download reports or cleaned copies.
 
-The application is designed to simplify the process of transforming raw datasets into structured, understandable, and useful information.
-
-It combines data preprocessing, exploratory data analysis (EDA), statistical calculations, data visualization, and automated reporting in one application.
+The authenticated dashboard uses Supabase Auth and Storage, with PostgreSQL metadata managed through SQLAlchemy and Alembic. Dataset processing is performed on downloaded in-memory copies; source files are not overwritten.
 
 ## 2. Project Objectives
 
@@ -27,10 +25,7 @@ The primary objectives are to:
 
 ### 3.1 Dataset Upload and Loading
 
-Support for:
-
-- CSV files.
-- Excel files (`.xlsx` and `.xls`).
+Supported upload formats are CSV and Excel `.xlsx`.
 
 Features include:
 
@@ -57,14 +52,13 @@ Automatically examine uploaded datasets and provide:
 
 ### 3.3 Data Cleaning
 
-Provide configurable cleaning operations.
+The dashboard provides configurable cleaning operations.
 
 **Missing Value Management**
 - Identify missing values.
 - Calculate missing value percentages.
 - Remove rows with missing values when appropriate.
-- Fill numerical missing values using mean or median.
-- Fill categorical missing values using mode or a specified value.
+- Fill selected missing values with a user-specified value.
 
 **Duplicate Management**
 - Identify duplicate records.
@@ -165,9 +159,9 @@ Allow users to export:
 
 Reports should contain dataset information, cleaning summaries, statistical results, and generated observations.
 
-### 3.9 Authenticated Dashboard Analysis
+### 3.9 Authenticated Dashboard
 
-The React dashboard includes an authenticated dataset workspace. From **Analysis**, open the dataset list and choose **Analyze** to review:
+The React dashboard includes account registration, sign-in, password recovery, account settings, and a private dataset workspace. From **Analysis**, open the dataset list and choose **Analyze** to review:
 
 - Dataset dimensions, missing values, and duplicate rows.
 - Per-column types, completeness, and unique-value counts.
@@ -179,102 +173,57 @@ Analysis is read-only and only runs for datasets owned by the signed-in user. Th
 
 Choose **Clean** to configure whitespace trimming, column-name normalization, duplicate removal, missing-value handling, type conversion, and IQR outlier flags. The dashboard previews the result before offering a cleaned CSV download; the uploaded file is never overwritten, and outliers are only flagged.
 
-Use **HTML report** or **Markdown** on a dataset to download its data-quality report, including profiling and validation results.
+Use **HTML report** or **Markdown** on a dataset to download its data-quality report, including profiling and validation results. Analysis, cleaning previews, and report downloads are recorded in the signed-in user's activity history.
+
+The dashboard currently supports profile and data-quality reports. The Streamlit workbench includes additional charts and exploratory-analysis utilities.
 
 ## 4. Application Architecture
 
-DataInsight follows a modular architecture with separation of responsibilities.
+DataInsight is organized into a web application, API, and reusable processing package.
 
-**Application Layer**
-- Provides the user interface.
-- Coordinates the analysis workflow.
-- Manages user-selected options.
+**Web dashboard**: React, TypeScript, and Vite provide account, dataset, cleaning, and report workflows.
 
-**Data Processing Layer**
-- Loads datasets.
-- Validates input files.
-- Profiles dataset quality.
-- Performs data cleaning.
+**API and persistence**: FastAPI verifies Supabase access tokens, authorizes dataset ownership, uses PostgreSQL through SQLAlchemy, and stores uploaded files in Supabase Storage.
 
-**Analysis Layer**
-- Calculates descriptive statistics.
-- Examines distributions.
-- Generates rule-based observations.
+**Data processing package**: Pandas-based modules load, validate, profile, clean, analyze, visualize, and report on datasets.
 
-**Visualization Layer**
-- Produces charts and statistical graphics.
-
-**Reporting Layer**
-- Generates reports.
-- Exports cleaned datasets and analysis results.
+**Streamlit workbench**: A local interface for exploring the underlying analysis and visualization modules.
 
 ## 5. Technology Stack
 
 | Technology | Purpose |
 |---|---|
-| Python | Application development |
-| Pandas | Data manipulation and analysis |
-| NumPy | Numerical computations |
-| Matplotlib | Data visualization |
-| Seaborn | Statistical visualization |
-| Streamlit | Interactive user interface |
-| OpenPyXL | Excel file processing |
-| Pytest | Automated testing |
+| Python 3.12+ | API, data processing, and Streamlit workbench |
+| Pandas and NumPy | Data manipulation and analysis |
+| Matplotlib and Seaborn | Data visualization |
+| FastAPI and SQLAlchemy | API and persistence |
+| PostgreSQL and Supabase | Metadata, authentication, and file storage |
+| React, TypeScript, and Vite | Authenticated web dashboard |
+| Pytest and ESLint | Automated tests and frontend linting |
 
 ## 6. Project Structure
 
 ```text
 datainsight/
-├── app.py
-├── config.py
-├── requirements.txt
-├── pyproject.toml
-├── README.md
-├── .gitignore
-│
-├── data/
-│   ├── raw/
-│   ├── processed/
-│   └── sample/
-│
+├── app.py                         # Streamlit workbench
+├── backend/
+│   ├── app/
+│   │   ├── api/v1/endpoints/      # Auth, datasets, activity, health
+│   │   ├── core/                  # Settings and token security
+│   │   ├── database/              # SQLAlchemy session
+│   │   ├── models/                # Users, datasets, activity runs
+│   │   ├── schemas/
+│   │   └── services/
+│   └── migrations/
+├── frontend/
+│   └── src/                       # React dashboard
 ├── src/
-│   └── datainsight/
-│       ├── data/
-│       │   ├── loader.py
-│       │   ├── validator.py
-│       │   ├── profiler.py
-│       │   └── cleaner.py
-│       │
-│       ├── analysis/
-│       │   ├── statistics.py
-│       │   └── insights.py
-│       │
-│       ├── visualization/
-│       │   └── charts.py
-│       │
-│       ├── reporting/
-│       │   ├── report_generator.py
-│       │   └── exporter.py
-│       │
-│       └── utils/
-│           ├── logging_config.py
-│           └── exceptions.py
-│
+│   └── datainsight/               # Reusable processing package
 ├── tests/
-│   ├── conftest.py
-│   ├── test_loader.py
-│   ├── test_validator.py
-│   ├── test_profiler.py
-│   ├── test_cleaner.py
-│   ├── test_statistics.py
-│   ├── test_insights.py
-│   └── test_exporter.py
-│
+│   ├── backend/
+│   └── test_*.py
 ├── docs/
-│   ├── architecture.md
-│   └── cleaning_strategy.md
-│
-└── logs/
+└── README.md
 ```
 
 ## 7. Installation and Setup
@@ -282,13 +231,15 @@ datainsight/
 ### Prerequisites
 
 - Python 3.12 or later.
-- pip package manager.
+- Node.js 20.19+ or 22.12+ and npm.
+- PostgreSQL database.
+- Supabase project with Auth and a private Storage bucket.
 - Git.
 
 ### Clone the Repository
 
 ```bash
-git clone https://github.com/your-username/datainsight.git
+git clone https://github.com/antenyijoseph20-glitch/datainsight.git
 
 cd datainsight
 ```
@@ -308,11 +259,10 @@ source venv/bin/activate
 ### Install Dependencies
 
 ```bash
-pip install -r requirements.txt
-pip install -e .
+pip install -e ".[dev]"
 ```
 
-### Run the Application
+### Run the Streamlit Workbench
 
 ```bash
 streamlit run app.py
@@ -320,14 +270,16 @@ streamlit run app.py
 
 ### Run the Authenticated Web Dashboard
 
-Configure the backend environment using `.env.example`, including the database and Supabase Auth/Storage credentials, then apply database migrations:
+Copy `.env.example` to `.env` and set `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_STORAGE_BUCKET`. The Storage bucket must be private and accessible to the signed-in user's Supabase access token. Set `FRONTEND_ORIGINS` if the dashboard is served from a different origin.
+
+Apply database migrations and start the API:
 
 ```bash
 alembic upgrade head
 uvicorn backend.app.main:app --reload
 ```
 
-In `frontend/.env.local`, set `VITE_API_BASE_URL` to `http://127.0.0.1:8000/api/v1` and provide `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. Start the frontend in a second terminal:
+In `frontend/.env.local`, set `VITE_API_BASE_URL` to `http://127.0.0.1:8000/api/v1` and provide `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. Configure the Supabase Auth redirect URLs to include the frontend's local origin. Start the frontend in a second terminal:
 
 ```bash
 cd frontend
@@ -335,37 +287,32 @@ npm ci
 npm run dev
 ```
 
-## 8. Application Usage
+## 8. Using the Dashboard
 
-1. Launch the application.
-2. Upload a CSV or Excel dataset.
-3. Review the dataset preview.
-4. Examine the data quality report.
-5. Select the cleaning operations required.
-6. Execute data cleaning.
-7. Review the cleaning summary.
-8. Explore statistical analysis results.
-9. Examine automatically generated observations.
-10. View the visualizations.
-11. Export the cleaned dataset and analysis reports.
+1. Create an account or sign in.
+2. Upload a CSV or `.xlsx` dataset (maximum 50 MB).
+3. Open **Analysis** to review its profile and data-quality observations.
+4. Open **Data cleaning** to choose operations, inspect the preview, and download a cleaned CSV copy.
+5. Use **Reports** to download an HTML or Markdown quality report.
+6. Review saved activity on the overview page or update your profile and password under **Settings**.
 
 ## 9. Data Integrity and Reliability
 
 DataInsight is designed to preserve the integrity of uploaded datasets.
 
-The application will:
+The application:
 
-- Preserve the original uploaded dataset.
-- Perform cleaning on a separate working copy.
-- Record cleaning operations.
-- Report the number of records affected by cleaning.
-- Handle invalid and missing values safely.
-- Avoid deleting potential outliers without user authorization.
-- Provide meaningful error messages.
+- Preserves the original uploaded dataset.
+- Performs cleaning on a separate working copy.
+- Records completed analyses, cleaning previews, and report downloads per user.
+- Reports the number of records affected by cleaning.
+- Handles invalid and missing values safely.
+- Avoids deleting potential outliers without user authorization.
+- Provides meaningful error messages.
 
 ## 10. Testing and Quality Assurance
 
-Automated tests will be implemented using Pytest.
+Automated tests use Pytest for the Python package and backend. The React application is type-checked and built with Vite, then linted with ESLint.
 
 Testing will cover:
 
@@ -382,64 +329,22 @@ Testing will cover:
 
 The application should also be tested with datasets containing missing values, duplicate records, mixed data types, constant columns, and unusual numerical values.
 
-Run tests using:
+Run the Python tests:
 
 ```bash
 pytest -v
 ```
 
-## 11. Development Roadmap
+Run frontend checks:
 
-**Phase 1 – Project Foundation**
-- Establish project structure.
-- Configure dependencies.
-- Implement application configuration.
-- Prepare sample datasets.
+```bash
+cd frontend
+npm ci
+npm run build
+npm run lint
+```
 
-**Phase 2 – Data Loading and Validation**
-- Implement CSV and Excel loading.
-- Implement file validation.
-- Implement dataset profiling.
-
-**Phase 3 – Data Cleaning**
-- Implement missing value management.
-- Implement duplicate detection.
-- Implement data type conversion.
-- Implement text standardization.
-- Implement outlier detection.
-
-**Phase 4 – Statistical Analysis**
-- Implement numerical statistics.
-- Implement categorical statistics.
-- Implement exploratory analysis.
-
-**Phase 5 – Automated Insights**
-- Implement rule-based observations.
-- Implement correlation analysis.
-- Implement anomaly reporting.
-
-**Phase 6 – Data Visualization**
-- Implement statistical charts.
-- Implement distribution visualizations.
-- Implement correlation heatmaps.
-
-**Phase 7 – Reporting and Exporting**
-- Implement analysis reports.
-- Implement dataset exports.
-- Implement statistical result exports.
-
-**Phase 8 – User Interface**
-- Build the Streamlit dashboard.
-- Integrate all application modules.
-- Implement dataset upload and interactive analysis.
-
-**Phase 9 – Testing and Documentation**
-- Complete automated tests.
-- Resolve identified issues.
-- Validate application behaviour.
-- Finalize documentation.
-
-## 12. Future Improvements
+## 11. Future Improvements
 
 Potential future extensions include:
 
@@ -449,12 +354,11 @@ Potential future extensions include:
 - Larger dataset processing.
 - Machine learning integration.
 - Predictive analytics.
-- Database connectivity.
 - Scheduled analysis and reporting.
 
 These extensions will be considered after the core application is stable.
 
-## 13. Project Goals
+## 12. Project Goals
 
 DataInsight aims to demonstrate practical software engineering and data analysis capabilities through a structured Python application.
 
@@ -470,7 +374,7 @@ It provides practical experience in:
 - Software architecture.
 - Technical documentation.
 
-## 14. Ownership and Licensing
+## 13. Ownership and Licensing
 
 DataInsight is an independently developed software product created and maintained by **Antenyi Joseph Ochohepo**.
 

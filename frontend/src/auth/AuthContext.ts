@@ -13,6 +13,7 @@ export interface AuthContextValue {
     fullName: string,
   ) => Promise<{ error: AuthError | null }>
   signOut: () => Promise<{ error: AuthError | null }>
+  updateDisplayName: (displayName: string) => Promise<{ error: AuthError | null }>
   resetPassword: (email: string) => Promise<{ error: AuthError | null }>
   updatePassword: (password: string) => Promise<{ error: AuthError | null }>
 }

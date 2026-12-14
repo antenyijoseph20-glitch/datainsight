@@ -85,6 +85,16 @@ export function AuthProvider({ children }: AuthProviderProps) {
         return { error }
       },
 
+      updateDisplayName: async (displayName: string) => {
+        const { error } = await supabase.auth.updateUser({
+          data: {
+            display_name: displayName,
+            full_name: displayName,
+          },
+        })
+        return { error }
+      },
+
       resetPassword: async (email: string) => {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
           redirectTo: `${window.location.origin}/`,
