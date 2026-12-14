@@ -25,10 +25,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiRequest<T>(
-  path: string,
-  options: RequestInit = {},
-): Promise<T> {
+async function getAccessToken(): Promise<string> {
   const {
     data: { session },
     error: sessionError,
@@ -46,9 +43,38 @@ export async function apiRequest<T>(
     throw new ApiError('You must sign in to access this resource.', 401)
   }
 
+  return session.access_token
+}
+
+async function createApiError(response: Response): Promise<ApiError> {
+  const details: unknown = await response.json().catch(() => null)
+
+  let message = `API request failed with status ${response.status}.`
+
+  if (
+    typeof details === 'object' &&
+    details !== null &&
+    'detail' in details
+  ) {
+    const detail = details.detail
+
+    if (typeof detail === 'string') {
+      message = detail
+    }
+  }
+
+  return new ApiError(message, response.status, details)
+}
+
+export async function apiRequest<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const accessToken = await getAccessToken()
+
   const headers = new Headers(options.headers)
 
-  headers.set('Authorization', `Bearer ${session.access_token}`)
+  headers.set('Authorization', `Bearer ${accessToken}`)
 
   if (options.body && !(options.body instanceof FormData)) {
     if (!headers.has('Content-Type')) {
@@ -64,23 +90,7 @@ export async function apiRequest<T>(
   })
 
   if (!response.ok) {
-    const details: unknown = await response.json().catch(() => null)
-
-    let message = `API request failed with status ${response.status}.`
-
-    if (
-      typeof details === 'object' &&
-      details !== null &&
-      'detail' in details
-    ) {
-      const detail = details.detail
-
-      if (typeof detail === 'string') {
-        message = detail
-      }
-    }
-
-    throw new ApiError(message, response.status, details)
+    throw await createApiError(response)
   }
 
   if (response.status === 204) {
@@ -88,4 +98,31 @@ export async function apiRequest<T>(
   }
 
   return (await response.json()) as T
+}
+
+export async function apiDownload(
+  path: string,
+  options: RequestInit = {},
+): Promise<Blob> {
+  const accessToken = await getAccessToken()
+  const headers = new Headers(options.headers)
+  headers.set('Authorization', `Bearer ${accessToken}`)
+
+  if (options.body && !(options.body instanceof FormData)) {
+    if (!headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json')
+    }
+  }
+
+  const endpoint = path.replace(/^\/+/, '')
+  const response = await fetch(`${API_BASE_URL}/${endpoint}`, {
+    ...options,
+    headers,
+  })
+
+  if (!response.ok) {
+    throw await createApiError(response)
+  }
+
+  return response.blob()
 }

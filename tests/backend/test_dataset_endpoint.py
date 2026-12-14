@@ -25,6 +25,8 @@ class FakeBucket:
         self.uploaded = []
         self.removed = []
         self.upload_error = None
+        self.download_error = None
+        self.downloaded = []
 
     def upload(self, path, contents, file_options=None):
         if self.upload_error:
@@ -43,6 +45,17 @@ class FakeBucket:
     def remove(self, paths):
         self.removed.extend(paths)
         return [{"name": path} for path in paths]
+
+    def download(self, path):
+        if self.download_error:
+            raise self.download_error
+
+        self.downloaded.append(path)
+        for upload in self.uploaded:
+            if upload["path"] == path:
+                return upload["contents"]
+
+        raise FileNotFoundError(path)
 
 
 class FakeStorage:
@@ -472,3 +485,337 @@ def test_list_datasets_returns_empty_list_for_new_user(upload_client):
 
     assert response.status_code == 200
     assert response.json() == []
+
+
+def test_analysis_endpoint_returns_profile_and_handles_non_finite_stats(
+    upload_client,
+    small_upload_limit,
+):
+    client, _, _, storage = upload_client
+    upload = client.post(
+        "/api/v1/datasets/upload",
+        files={
+            "file": (
+                "scores.csv",
+                b"score,team,empty\n1,red,\n",
+                "text/csv",
+            )
+        },
+    )
+    assert upload.status_code == 201, upload.text
+
+    response = client.get(
+        f"/api/v1/datasets/{upload.json()['id']}/analysis"
+    )
+
+    assert response.status_code == 200, response.text
+    analysis = response.json()
+    assert analysis["filename"] == "scores.csv"
+    assert analysis["overview"]["total_rows"] == 1
+    assert analysis["overview"]["total_columns"] == 3
+    assert analysis["overview"]["missing_values"] == 1
+    assert analysis["columns"][0]["column_name"] == "score"
+    assert analysis["numerical_summaries"][0]["standard_deviation"] is None
+    assert any(
+        insight["title"] == "Missing values detected"
+        for insight in analysis["insights"]
+    )
+    assert len(storage.storage.bucket.downloaded) == 1
+
+
+def test_analysis_endpoint_does_not_expose_another_users_dataset(
+    upload_client,
+):
+    client, session_factory, _, storage = upload_client
+    other_user_id = uuid4()
+    dataset_id = uuid4()
+
+    with session_factory() as db:
+        db.add(UserProfile(id=other_user_id, email="other@example.com"))
+        db.flush()
+        db.add(
+            Dataset(
+                id=dataset_id,
+                owner_id=other_user_id,
+                name="Private dataset",
+                original_filename="private.csv",
+                storage_path=f"{other_user_id}/{dataset_id}/private.csv",
+                file_format="csv",
+                file_size_bytes=10,
+                row_count=1,
+                column_count=1,
+                status="uploaded",
+            )
+        )
+        db.commit()
+
+    response = client.get(f"/api/v1/datasets/{dataset_id}/analysis")
+
+    assert response.status_code == 404
+    assert storage.storage.bucket.downloaded == []
+
+
+def test_cleaning_and_reports_do_not_expose_another_users_dataset(
+    upload_client,
+):
+    client, session_factory, _, storage = upload_client
+    other_user_id = uuid4()
+    dataset_id = uuid4()
+
+    with session_factory() as db:
+        db.add(UserProfile(id=other_user_id, email="other@example.com"))
+        db.flush()
+        db.add(
+            Dataset(
+                id=dataset_id,
+                owner_id=other_user_id,
+                name="Private dataset",
+                original_filename="private.csv",
+                storage_path=f"{other_user_id}/{dataset_id}/private.csv",
+                file_format="csv",
+                file_size_bytes=10,
+                row_count=1,
+                column_count=1,
+                status="uploaded",
+            )
+        )
+        db.commit()
+
+    clean_response = client.post(
+        f"/api/v1/datasets/{dataset_id}/clean",
+        json={"drop_duplicates": True},
+    )
+    report_response = client.get(
+        f"/api/v1/datasets/{dataset_id}/report"
+    )
+
+    assert clean_response.status_code == 404
+    assert report_response.status_code == 404
+    assert storage.storage.bucket.downloaded == []
+
+
+def test_analysis_endpoint_reports_storage_failures(
+    upload_client,
+    small_upload_limit,
+):
+    client, _, _, storage = upload_client
+    upload = client.post(
+        "/api/v1/datasets/upload",
+        files={
+            "file": (
+                "scores.csv",
+                b"score\n1\n",
+                "text/csv",
+            )
+        },
+    )
+    assert upload.status_code == 201, upload.text
+    storage.storage.bucket.download_error = RuntimeError("Storage unavailable")
+
+    response = client.get(
+        f"/api/v1/datasets/{upload.json()['id']}/analysis"
+    )
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == (
+        "Unable to retrieve the dataset."
+    )
+
+
+def test_clean_endpoint_previews_changes_without_modifying_source(
+    upload_client,
+    small_upload_limit,
+):
+    client, _, _, _ = upload_client
+    upload = client.post(
+        "/api/v1/datasets/upload",
+        files={
+            "file": (
+                "customers.csv",
+                b"Name,score\n Alpha ,2\nAlpha,2\nBeta,4\n",
+                "text/csv",
+            )
+        },
+    )
+    assert upload.status_code == 201, upload.text
+    dataset_id = upload.json()["id"]
+
+    response = client.post(
+        f"/api/v1/datasets/{dataset_id}/clean",
+        json={
+            "trim_whitespace": True,
+            "drop_duplicates": True,
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["original_rows"] == 3
+    assert result["cleaned_rows"] == 2
+    assert [row["Name"] for row in result["preview"]] == ["Alpha", "Beta"]
+    assert {action["action"] for action in result["actions"]} == {
+        "trim_whitespace",
+        "drop_duplicates",
+    }
+
+    analysis = client.get(
+        f"/api/v1/datasets/{dataset_id}/analysis"
+    )
+    assert analysis.json()["overview"]["total_rows"] == 3
+
+
+def test_clean_endpoint_rejects_unknown_columns(upload_client):
+    client, _, _, _ = upload_client
+    upload = client.post(
+        "/api/v1/datasets/upload",
+        files={
+            "file": (
+                "customers.csv",
+                b"Name,score\nAlpha,2\n",
+                "text/csv",
+            )
+        },
+    )
+    assert upload.status_code == 201, upload.text
+
+    response = client.post(
+        f"/api/v1/datasets/{upload.json()['id']}/clean",
+        json={"drop_missing_rows": ["missing_column"]},
+    )
+
+    assert response.status_code == 422
+    assert "missing_column" in response.json()["detail"]
+
+
+def test_clean_endpoint_maps_column_options_when_normalizing_names(
+    upload_client,
+):
+    client, _, _, _ = upload_client
+    upload = client.post(
+        "/api/v1/datasets/upload",
+        files={
+            "file": (
+                "customers.csv",
+                b"Product Name,Region\n Alpha ,North\n,South\n",
+                "text/csv",
+            )
+        },
+    )
+    assert upload.status_code == 201, upload.text
+
+    response = client.post(
+        f"/api/v1/datasets/{upload.json()['id']}/clean",
+        json={
+            "normalize_column_names": True,
+            "trim_whitespace": True,
+            "drop_missing_rows": ["Product Name"],
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["cleaned_rows"] == 1
+    assert result["preview"] == [
+        {"product_name": "Alpha", "region": "North"}
+    ]
+
+
+def test_clean_endpoint_fills_converts_and_flags_outliers(upload_client):
+    client, _, _, _ = upload_client
+    upload = client.post(
+        "/api/v1/datasets/upload",
+        files={
+            "file": (
+                "scores.csv",
+                b"score,group\n1,2\n,3\n3,4\n100,5\n",
+                "text/csv",
+            )
+        },
+    )
+    assert upload.status_code == 201, upload.text
+
+    response = client.post(
+        f"/api/v1/datasets/{upload.json()['id']}/clean",
+        json={
+            "fill_missing_values": {"score": 2},
+            "type_conversions": {"group": "string"},
+            "outlier_columns": ["score"],
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["preview"][1]["score"] == 2
+    assert result["outlier_flags"]["score"] == [3]
+    assert any(
+        action["action"] == "convert_data_type"
+        for action in result["actions"]
+    )
+
+
+def test_clean_export_downloads_transformed_csv(upload_client, small_upload_limit):
+    client, _, _, _ = upload_client
+    upload = client.post(
+        "/api/v1/datasets/upload",
+        files={
+            "file": (
+                "customers.csv",
+                b"Name,score\n Alpha ,2\nAlpha,2\nBeta,4\n",
+                "text/csv",
+            )
+        },
+    )
+    assert upload.status_code == 201, upload.text
+
+    response = client.post(
+        f"/api/v1/datasets/{upload.json()['id']}/clean/export",
+        json={
+            "trim_whitespace": True,
+            "drop_duplicates": True,
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/csv")
+    assert "customers-cleaned.csv" in response.headers["content-disposition"]
+    assert response.content.decode("utf-8-sig") == "Name,score\nAlpha,2\nBeta,4\n"
+
+
+@pytest.mark.parametrize(
+    ("report_format", "content_type", "expected"),
+    [
+        ("markdown", "text/markdown", "# Data Quality Report"),
+        ("html", "text/html", "<!DOCTYPE html>"),
+    ],
+)
+def test_report_endpoint_downloads_requested_format(
+    upload_client,
+    small_upload_limit,
+    report_format,
+    content_type,
+    expected,
+):
+    client, _, _, _ = upload_client
+    upload = client.post(
+        "/api/v1/datasets/upload",
+        files={
+            "file": (
+                "customers.csv",
+                b"name,score\nAlpha,2\nBeta,4\n",
+                "text/csv",
+            )
+        },
+    )
+    assert upload.status_code == 201, upload.text
+
+    response = client.get(
+        f"/api/v1/datasets/{upload.json()['id']}/report",
+        params={"format": report_format},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"].startswith(content_type)
+    assert expected in response.text
+    assert f"customers-report.{ 'md' if report_format == 'markdown' else 'html' }" in (
+        response.headers["content-disposition"]
+    )

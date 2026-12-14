@@ -1,8 +1,13 @@
 import { useMemo, useRef, useState } from 'react'
+import CleaningPanel from './CleaningPanel'
+import { downloadBlob } from './lib/download'
 import {
+  analyzeDataset,
+  downloadDatasetReport,
   inspectDataset,
   uploadDataset,
   type Dataset,
+  type DatasetAnalysisResponse,
   type DatasetInspection,
 } from './services/datasets'
 
@@ -55,6 +60,17 @@ export default function DatasetsPage({
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
+  const [analysisDatasetId, setAnalysisDatasetId] = useState<string | null>(
+    null,
+  )
+  const [analysis, setAnalysis] = useState<DatasetAnalysisResponse | null>(
+    null,
+  )
+  const [analysisLoading, setAnalysisLoading] = useState(false)
+  const [analysisError, setAnalysisError] = useState<string | null>(null)
+  const [cleaningDataset, setCleaningDataset] = useState<Dataset | null>(null)
+  const [reportLoadingId, setReportLoadingId] = useState<string | null>(null)
+  const [reportError, setReportError] = useState<string | null>(null)
 
   const filteredDatasets = useMemo(() => {
     const term = search.trim().toLowerCase()
@@ -147,6 +163,67 @@ export default function DatasetsPage({
       )
     } finally {
       setUploading(false)
+    }
+  }
+
+  async function handleAnalyze(dataset: Dataset) {
+    setCleaningDataset(null)
+    setAnalysisDatasetId(dataset.id)
+    setAnalysis(null)
+    setAnalysisError(null)
+    setAnalysisLoading(true)
+
+    try {
+      setAnalysis(await analyzeDataset(dataset.id))
+    } catch (err) {
+      setAnalysisError(
+        err instanceof Error ? err.message : 'Unable to analyze this dataset.',
+      )
+    } finally {
+      setAnalysisLoading(false)
+    }
+  }
+
+  function closeAnalysis() {
+    setAnalysisDatasetId(null)
+    setAnalysis(null)
+    setAnalysisError(null)
+  }
+
+  function openCleaning(dataset: Dataset) {
+    setAnalysisDatasetId(null)
+    setAnalysis(null)
+    setAnalysisError(null)
+    setCleaningDataset(dataset)
+  }
+
+  async function handleReport(
+    dataset: Dataset,
+    format: 'html' | 'markdown',
+  ) {
+    setReportLoadingId(dataset.id)
+    setReportError(null)
+
+    try {
+      const report = await downloadDatasetReport(dataset.id, format)
+      const stem = dataset.filename
+        .replace(/\.[^.]+$/, '')
+        .replace(/[^A-Za-z0-9._-]+/g, '_')
+      downloadBlob(
+        report,
+        `${stem || 'dataset'}-report.${format === 'html' ? 'html' : 'md'}`,
+      )
+      setSuccess(
+        `${dataset.filename} report downloaded as ${format.toUpperCase()}.`,
+      )
+    } catch (err) {
+      setReportError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to generate this report.',
+      )
+    } finally {
+      setReportLoadingId(null)
     }
   }
 
@@ -377,6 +454,259 @@ export default function DatasetsPage({
         </section>
       )}
 
+      {analysisDatasetId && (
+        <section
+          className="space-y-5 rounded-xl border border-line bg-white p-5 shadow-sm sm:p-6"
+          aria-label="Dataset analysis"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-sm font-medium text-brand-600">
+                DATA ANALYSIS
+              </p>
+              <h2 className="mt-1 text-xl font-bold text-ink-950">
+                {analysis?.filename ??
+                  datasets.find(
+                    (dataset) => dataset.id === analysisDatasetId,
+                  )?.filename ??
+                  'Dataset analysis'}
+              </h2>
+              <p className="mt-1 text-sm text-ink-500">
+                Dataset profile, descriptive statistics and data-quality
+                observations.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={closeAnalysis}
+              disabled={analysisLoading}
+              className="rounded-lg border border-line px-3 py-2 text-sm disabled:opacity-50"
+            >
+              Close analysis
+            </button>
+          </div>
+
+          {analysisLoading && (
+            <p role="status" className="py-8 text-center text-sm text-ink-500">
+              Analyzing your dataset…
+            </p>
+          )}
+
+          {analysisError && (
+            <div className="rounded-lg bg-red-50 px-4 py-3">
+              <p role="alert" className="text-sm text-red-700">
+                {analysisError}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  const dataset = datasets.find(
+                    (item) => item.id === analysisDatasetId,
+                  )
+                  if (dataset) void handleAnalyze(dataset)
+                }}
+                disabled={analysisLoading}
+                className="mt-2 text-sm font-semibold text-red-800 disabled:opacity-50"
+              >
+                Try again
+              </button>
+            </div>
+          )}
+
+          {analysis && (
+            <>
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                {[
+                  ['Rows', analysis.overview.total_rows],
+                  ['Columns', analysis.overview.total_columns],
+                  ['Missing values', analysis.overview.missing_values],
+                  ['Duplicate rows', analysis.overview.duplicate_rows],
+                  [
+                    'Memory usage',
+                    formatBytes(analysis.overview.memory_usage_bytes),
+                  ],
+                ].map(([label, value]) => (
+                  <article
+                    key={label}
+                    className="rounded-lg bg-slate-50 p-4"
+                  >
+                    <p className="text-xs text-ink-500">{label}</p>
+                    <p className="mt-2 text-xl font-bold text-ink-950">
+                      {value.toLocaleString()}
+                    </p>
+                  </article>
+                ))}
+              </div>
+
+              <div>
+                <h3 className="font-semibold text-ink-950">Data quality</h3>
+                <ul className="mt-3 space-y-2">
+                  {analysis.insights.map((insight) => (
+                    <li
+                      key={insight.title}
+                      className={`rounded-lg px-4 py-3 text-sm ${
+                        insight.severity === 'warning'
+                          ? 'bg-amber-50 text-amber-900'
+                          : 'bg-emerald-50 text-emerald-900'
+                      }`}
+                    >
+                      <p className="font-semibold">{insight.title}</p>
+                      <p className="mt-1">{insight.description}</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="overflow-x-auto">
+                <h3 className="mb-3 font-semibold text-ink-950">
+                  Column profile
+                </h3>
+                <table className="w-full min-w-[640px] text-left text-sm">
+                  <thead className="bg-slate-50 text-xs uppercase text-ink-500">
+                    <tr>
+                      <th className="px-3 py-2 font-semibold">Column</th>
+                      <th className="px-3 py-2 font-semibold">Type</th>
+                      <th className="px-3 py-2 font-semibold">Non-empty</th>
+                      <th className="px-3 py-2 font-semibold">Missing</th>
+                      <th className="px-3 py-2 font-semibold">Unique</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {analysis.columns.map((column) => (
+                      <tr key={column.column_name}>
+                        <td className="px-3 py-3 font-medium text-ink-800">
+                          {column.column_name}
+                        </td>
+                        <td className="px-3 py-3 text-ink-600">
+                          {column.data_type}
+                        </td>
+                        <td className="px-3 py-3 text-ink-600">
+                          {column.non_null_count.toLocaleString()}
+                        </td>
+                        <td className="px-3 py-3 text-ink-600">
+                          {column.missing_count.toLocaleString()} (
+                          {column.missing_percentage}%)
+                        </td>
+                        <td className="px-3 py-3 text-ink-600">
+                          {column.unique_values.toLocaleString()}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {analysis.numerical_summaries.length > 0 && (
+                <div className="overflow-x-auto">
+                  <h3 className="mb-3 font-semibold text-ink-950">
+                    Numerical summaries
+                  </h3>
+                  <table className="w-full min-w-[960px] text-left text-sm">
+                    <thead className="bg-slate-50 text-xs uppercase text-ink-500">
+                      <tr>
+                        <th className="px-3 py-2 font-semibold">Column</th>
+                        <th className="px-3 py-2 font-semibold">Count</th>
+                        <th className="px-3 py-2 font-semibold">Mean</th>
+                        <th className="px-3 py-2 font-semibold">Median</th>
+                        <th className="px-3 py-2 font-semibold">Std. dev.</th>
+                        <th className="px-3 py-2 font-semibold">Q1</th>
+                        <th className="px-3 py-2 font-semibold">Q3</th>
+                        <th className="px-3 py-2 font-semibold">Min</th>
+                        <th className="px-3 py-2 font-semibold">Max</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-line">
+                      {analysis.numerical_summaries.map((summary) => (
+                        <tr key={summary.column_name}>
+                          <td className="px-3 py-3 font-medium text-ink-800">
+                            {summary.column_name}
+                          </td>
+                          <td className="px-3 py-3 text-ink-600">
+                            {summary.count.toLocaleString()}
+                          </td>
+                          {[
+                            summary.mean,
+                            summary.median,
+                            summary.standard_deviation,
+                            summary.first_quartile,
+                            summary.third_quartile,
+                            summary.minimum,
+                            summary.maximum,
+                          ].map((value, index) => (
+                            <td
+                              key={`${summary.column_name}-${index}`}
+                              className="px-3 py-3 text-ink-600"
+                            >
+                              {value === null
+                                ? '—'
+                                : value.toLocaleString(undefined, {
+                                    maximumFractionDigits: 2,
+                                  })}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {analysis.categorical_summaries.length > 0 && (
+                <div className="overflow-x-auto">
+                  <h3 className="mb-3 font-semibold text-ink-950">
+                    Categorical summaries
+                  </h3>
+                  <table className="w-full min-w-[560px] text-left text-sm">
+                    <thead className="bg-slate-50 text-xs uppercase text-ink-500">
+                      <tr>
+                        <th className="px-3 py-2 font-semibold">Column</th>
+                        <th className="px-3 py-2 font-semibold">Unique</th>
+                        <th className="px-3 py-2 font-semibold">
+                          Most frequent
+                        </th>
+                        <th className="px-3 py-2 font-semibold">Count</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-line">
+                      {analysis.categorical_summaries.map((summary) => (
+                        <tr key={summary.column_name}>
+                          <td className="px-3 py-3 font-medium text-ink-800">
+                            {summary.column_name}
+                          </td>
+                          <td className="px-3 py-3 text-ink-600">
+                            {summary.unique_values.toLocaleString()}
+                          </td>
+                          <td className="px-3 py-3 text-ink-600">
+                            {summary.most_frequent_value ?? '—'}
+                          </td>
+                          <td className="px-3 py-3 text-ink-600">
+                            {summary.most_frequent_count.toLocaleString()}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      )}
+
+      {cleaningDataset && (
+        <CleaningPanel
+          key={cleaningDataset.id}
+          dataset={cleaningDataset}
+          onClose={() => setCleaningDataset(null)}
+        />
+      )}
+
+      {reportError && (
+        <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+          {reportError}
+        </p>
+      )}
+
       <section className="overflow-hidden rounded-xl border border-line bg-white shadow-sm">
         <div className="border-b border-line px-5 py-5 sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -449,7 +779,7 @@ export default function DatasetsPage({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-sm">
+            <table className="w-full min-w-[1220px] text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-ink-500">
                 <tr>
                   <th className="px-6 py-3 font-semibold">Dataset</th>
@@ -457,6 +787,7 @@ export default function DatasetsPage({
                   <th className="px-4 py-3 font-semibold">File size</th>
                   <th className="px-4 py-3 font-semibold">Date added</th>
                   <th className="px-6 py-3 font-semibold">Status</th>
+                  <th className="px-6 py-3 font-semibold">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -485,6 +816,51 @@ export default function DatasetsPage({
                         {dataset.status}
                       </span>
                     </td>
+                    <td className="px-6 py-4">
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void handleAnalyze(dataset)}
+                          disabled={analysisLoading || reportLoadingId !== null}
+                          aria-label={`Analyze ${dataset.filename}`}
+                          className="rounded-lg border border-line px-3 py-2 text-xs font-semibold text-brand-700 hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {analysisLoading &&
+                          analysisDatasetId === dataset.id
+                            ? 'Analyzing…'
+                            : 'Analyze'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openCleaning(dataset)}
+                          disabled={analysisLoading || reportLoadingId !== null}
+                          aria-label={`Clean ${dataset.filename}`}
+                          className="rounded-lg border border-line px-3 py-2 text-xs font-semibold text-ink-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          Clean
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleReport(dataset, 'html')}
+                          disabled={reportLoadingId !== null}
+                          aria-label={`Download HTML report for ${dataset.filename}`}
+                          className="rounded-lg border border-line px-3 py-2 text-xs font-semibold text-ink-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {reportLoadingId === dataset.id
+                            ? 'Preparing…'
+                            : 'HTML report'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleReport(dataset, 'markdown')}
+                          disabled={reportLoadingId !== null}
+                          aria-label={`Download Markdown report for ${dataset.filename}`}
+                          className="rounded-lg border border-line px-3 py-2 text-xs font-semibold text-ink-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          Markdown
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -494,8 +870,8 @@ export default function DatasetsPage({
 
         <div className="border-t border-line px-6 py-4">
           <p className="text-xs text-ink-400">
-            Download and delete controls will be added when their secure
-            backend operations are available.
+            Cleaning previews and reports are generated from your dataset.
+            Downloaded cleaned copies never overwrite the original.
           </p>
         </div>
       </section>

@@ -165,6 +165,22 @@ Allow users to export:
 
 Reports should contain dataset information, cleaning summaries, statistical results, and generated observations.
 
+### 3.9 Authenticated Dashboard Analysis
+
+The React dashboard includes an authenticated dataset workspace. From **Analysis**, open the dataset list and choose **Analyze** to review:
+
+- Dataset dimensions, missing values, and duplicate rows.
+- Per-column types, completeness, and unique-value counts.
+- Descriptive statistics for numerical columns.
+- The most frequent values in categorical columns.
+- Data-quality observations.
+
+Analysis is read-only and only runs for datasets owned by the signed-in user. The API retrieves the file through the user's Supabase Storage access token; it does not change the stored dataset.
+
+Choose **Clean** to configure whitespace trimming, column-name normalization, duplicate removal, missing-value handling, type conversion, and IQR outlier flags. The dashboard previews the result before offering a cleaned CSV download; the uploaded file is never overwritten, and outliers are only flagged.
+
+Use **HTML report** or **Markdown** on a dataset to download its data-quality report, including profiling and validation results.
+
 ## 4. Application Architecture
 
 DataInsight follows a modular architecture with separation of responsibilities.
@@ -300,6 +316,23 @@ pip install -e .
 
 ```bash
 streamlit run app.py
+```
+
+### Run the Authenticated Web Dashboard
+
+Configure the backend environment using `.env.example`, including the database and Supabase Auth/Storage credentials, then apply database migrations:
+
+```bash
+alembic upgrade head
+uvicorn backend.app.main:app --reload
+```
+
+In `frontend/.env.local`, set `VITE_API_BASE_URL` to `http://127.0.0.1:8000/api/v1` and provide `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. Start the frontend in a second terminal:
+
+```bash
+cd frontend
+npm ci
+npm run dev
 ```
 
 ## 8. Application Usage

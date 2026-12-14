@@ -17,22 +17,22 @@ const metrics = [
   },
   {
     label: 'Analyses completed',
-    value: '0',
-    note: 'Analysis history will appear here',
+    value: '—',
+    note: 'Analysis history is not saved',
     icon: '⌁',
     color: 'bg-sky-50 text-sky-600',
   },
   {
     label: 'Cleaning operations',
-    value: '0',
-    note: 'Track your data preparation',
+    value: '—',
+    note: 'Cleaning history is not saved',
     icon: '✳',
     color: 'bg-emerald-50 text-emerald-600',
   },
   {
     label: 'Reports generated',
-    value: '0',
-    note: 'Your reports will appear here',
+    value: '—',
+    note: 'Reports are downloaded on demand',
     icon: '▧',
     color: 'bg-amber-50 text-amber-600',
   },
@@ -146,24 +146,28 @@ function App() {
             Datasets
           </button>
 
-          <div className="space-y-2 pt-1" aria-label="Features not yet available">
+          <div className="space-y-2 pt-1">
+            <button
+              type="button"
+              onClick={() => openDatasets()}
+              className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-slate-300 transition hover:bg-white/10 hover:text-white"
+            >
+              <span aria-hidden="true">⌁</span>
+              Analysis
+            </button>
             {[
-              ['⌁', 'Analysis'],
               ['✳', 'Data cleaning'],
               ['▧', 'Reports'],
             ].map(([icon, label]) => (
-              <div
+              <button
                 key={label}
-                aria-disabled="true"
-                title={`${label} is not available yet`}
-                className="flex cursor-not-allowed items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-500"
+                type="button"
+                onClick={() => openDatasets()}
+                className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-slate-300 transition hover:bg-white/10 hover:text-white"
               >
                 <span aria-hidden="true">{icon}</span>
                 {label}
-                <span className="ml-auto text-[10px] uppercase tracking-wide">
-                  Soon
-                </span>
-              </div>
+              </button>
             ))}
           </div>
 
